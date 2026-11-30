@@ -1,0 +1,7 @@
+# gortex | https://g-world.fun
+name: G-TNT
+version: '${version}'
+main: xyz.gortex.gmcplugins.tnt.paper.TntPlugin
+api-version: '1.16'
+author: gortex
+depend: [G-Core]
