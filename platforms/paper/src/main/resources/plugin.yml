@@ -5,3 +5,13 @@ main: xyz.gortex.gmcplugins.tnt.paper.TntPlugin
 api-version: '1.16'
 author: gortex
 depend: [G-Core]
+commands:
+  gtnt:
+    usage: /gtnt <reload|types|give <игрок> <профиль> [число]>
+permissions:
+  gtnt.reload:
+    default: op
+  gtnt.types:
+    default: op
+  gtnt.give:
+    default: op

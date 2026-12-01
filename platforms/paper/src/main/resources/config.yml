@@ -2,3 +2,13 @@
 worlds: []
 allowed-blocks: []
 max-blocks: 0
+profiles: {}
+messages:
+  busy: 'G-TNT: конфигурация уже читается.'
+  failed: 'G-TNT: сохранены прежние правила.'
+  reloaded: 'G-TNT: правила обновлены.'
+  types: 'Профили TNT: {types}.'
+  give-invalid: 'Укажите онлайн-игрока, ID профиля и число от 1 до 64.'
+  given: 'Выдано TNT: {amount}.'
+  denied: 'Недостаточно прав.'
+  place-denied: 'Этот профиль TNT недоступен здесь.'
