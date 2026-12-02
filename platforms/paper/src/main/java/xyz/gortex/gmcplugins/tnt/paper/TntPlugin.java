@@ -29,7 +29,9 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.entity.TNTPrimed;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -46,6 +48,7 @@ import org.bukkit.event.entity.ExplosionPrimeEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.projectiles.ProjectileSource;
 import org.bukkit.plugin.java.JavaPlugin;
 import xyz.gortex.gmcplugins.core.GCoreApi;
 import xyz.gortex.gmcplugins.tnt.common.ExplosionBudget;
@@ -53,7 +56,7 @@ import xyz.gortex.gmcplugins.tnt.common.ExplosionBudget;
 public final class TntPlugin extends JavaPlugin implements Listener {
     private static final int MAX_CONFIG_BYTES = 64 * 1024;
     private static final long RELOAD_NANOS = TimeUnit.SECONDS.toNanos(5);
-    private final Map<Location, String> priming = new HashMap<>();
+    private final Map<Location, PrimeTicket> priming = new HashMap<>();
     private NamespacedKey profileTag;
     private Rules rules;
     private boolean reloading;
@@ -277,11 +280,26 @@ public final class TntPlugin extends JavaPlugin implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void allowPriming(TNTPrimeEvent event) {
         String id = placedProfile(event.getBlock());
-        if (id != null && (profileInWorld(id, event.getBlock().getWorld()) == null || priming.size() >= 256
-                || (event.getPrimerEntity() instanceof Player
-                    && !event.getPrimerEntity().hasPermission("gtnt.use." + id)))) {
+        if (id == null) {
+            return;
+        }
+        Player player = initiatingPlayer(event.getPrimerEntity());
+        if (profileInWorld(id, event.getBlock().getWorld()) == null || priming.size() >= 256
+                || priming.containsKey(event.getBlock().getLocation())
+                || (player != null && !player.hasPermission("gtnt.use." + id))) {
             event.setCancelled(true);
         }
+    }
+
+    private static Player initiatingPlayer(Entity primer) {
+        if (primer instanceof Player) {
+            return (Player) primer;
+        }
+        if (primer instanceof Projectile) {
+            ProjectileSource shooter = ((Projectile) primer).getShooter();
+            return shooter instanceof Player ? (Player) shooter : null;
+        }
+        return null;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -290,10 +308,11 @@ public final class TntPlugin extends JavaPlugin implements Listener {
         String id = placedProfile(block);
         if (id != null) {
             Location position = block.getLocation();
-            priming.put(position, id);
+            PrimeTicket ticket = new PrimeTicket(id);
+            priming.put(position, ticket);
             getServer().getScheduler().runTask(this, () -> {
-                priming.remove(position, id);
-                if (block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)
+                if (priming.remove(position, ticket)
+                        && block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)
                         && block.getType() != Material.TNT) {
                     clearPlacement(block);
                 }
@@ -308,8 +327,9 @@ public final class TntPlugin extends JavaPlugin implements Listener {
         }
         Location point = event.getLocation();
         Location position = new Location(point.getWorld(), point.getBlockX(), point.getBlockY(), point.getBlockZ());
-        String id = priming.remove(position);
-        if (id != null) {
+        PrimeTicket ticket = priming.remove(position);
+        if (ticket != null) {
+            String id = ticket.profile;
             TNTPrimed tnt = (TNTPrimed) event.getEntity();
             tnt.getPersistentDataContainer().set(profileTag, PersistentDataType.STRING, id);
             TntProfile profile = profileInWorld(id, tnt.getWorld());
@@ -362,6 +382,19 @@ public final class TntPlugin extends JavaPlugin implements Listener {
             }
         }
         return true;
+    }
+
+    @Override
+    public void onDisable() {
+        priming.clear();
+    }
+
+    private static final class PrimeTicket {
+        private final String profile;
+
+        private PrimeTicket(String profile) {
+            this.profile = profile;
+        }
     }
 
     private TntProfile profileInWorld(String id, World world) {
